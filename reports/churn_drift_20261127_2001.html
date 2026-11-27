@@ -1,0 +1,28 @@
+<!DOCTYPE html><html><head><title>Customer Churn Drift Report</title>
+<style>
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background: #f8fafc; margin: 30px; color: #1e293b; }
+.header { background: #1e3a8a; color: white; padding: 24px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+.summary { background: white; padding: 24px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); border-left: 6px solid #dc2626; }
+table { width: 100%; border-collapse: collapse; background: white; border-radius: 10px; overflow: hidden; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+th { background: #1e3a8a; color: white; padding: 12px 16px; text-align: left; }
+td { padding: 12px 16px; border-bottom: 1px solid #e2e8f0; }
+tr:hover { background: #f1f5f9; }
+.badge-drift { background: #fee2e2; color: #991b1b; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+.badge-ok { background: #dcfce7; color: #166534; padding: 4px 8px; border-radius: 4px; font-weight: bold; font-size: 12px; }
+</style></head><body>
+<div class="header">
+  <h1>📊 Customer Churn Prediction — Data Drift Audit</h1>
+  <p>MLOps Production Monitoring | 2026-11-27 20:01:08</p>
+</div>
+<div class="summary">
+  <h2>⚠️ DATASET DRIFT DETECTED — Retraining Triggered</h2>
+  <p><b>Drifted Features:</b> 9 / 14</p>
+  <p><b>Drift Ratio:</b> 64.29% (Threshold: 30.0%)</p>
+  <p><b>Reference Dataset:</b> 50,000 records</p>
+  <p><b>Current Ingestion Dataset:</b> 5,000 records</p>
+</div>
+<h2>Feature-Level Statistics</h2>
+<table>
+  <tr><th>Feature</th><th>Type</th><th>P-Value</th><th>Statistic</th><th>Status</th></tr><tr><td><b>tenure_months</b></td><td>numerical</td><td>0.0</td><td>0.3327</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>monthly_charges</b></td><td>numerical</td><td>0.0</td><td>0.2342</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>num_complaints</b></td><td>numerical</td><td>0.0</td><td>0.5122</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>csat_score</b></td><td>numerical</td><td>0.0</td><td>0.5867</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>bill_increase_3m</b></td><td>numerical</td><td>0.0</td><td>0.461</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>engagement_index</b></td><td>numerical</td><td>0.0</td><td>0.7641</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>days_since_last_login</b></td><td>numerical</td><td>0.0</td><td>0.3969</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>usage_decline_score</b></td><td>numerical</td><td>0.0</td><td>0.4001</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>payment_delays</b></td><td>numerical</td><td>0.0</td><td>0.6005</td><td><span class='badge-drift'>DRIFTED</span></td></tr><tr><td><b>contract_type</b></td><td>categorical</td><td>0.837034</td><td>0.3558</td><td><span class='badge-ok'>OK</span></td></tr><tr><td><b>payment_method</b></td><td>categorical</td><td>0.889078</td><td>0.632</td><td><span class='badge-ok'>OK</span></td></tr><tr><td><b>city_tier</b></td><td>categorical</td><td>0.999651</td><td>0.0007</td><td><span class='badge-ok'>OK</span></td></tr><tr><td><b>complaint_resolution</b></td><td>categorical</td><td>0.999991</td><td>0.001</td><td><span class='badge-ok'>OK</span></td></tr><tr><td><b>referral_source</b></td><td>categorical</td><td>0.999998</td><td>0.0004</td><td><span class='badge-ok'>OK</span></td></tr></table>
+<p style="margin-top:20px; font-size:12px; color:#64748b;">Customer Churn MLOps Pipeline &bull; Automated Drift Engine</p>
+</body></html>
