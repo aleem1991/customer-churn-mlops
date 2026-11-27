@@ -1,0 +1,33 @@
+{
+  "model": "XGBoost",
+  "auc": 0.9941,
+  "f1": 0.8706,
+  "precision": 0.8261,
+  "recall": 0.92,
+  "accuracy": 0.9716,
+  "threshold": 0.1,
+  "trained_on": "2026-11-27 20:00:31",
+  "n_train": 40000,
+  "n_test": 10000,
+  "churn_rate": 0.10378,
+  "all_models": [
+    {
+      "Model": "XGBoost",
+      "AUC": 0.9941,
+      "F1": 0.8706,
+      "Precision": 0.8261,
+      "Recall": 0.92,
+      "Accuracy": 0.9716,
+      "cv_auc": 0.9941
+    },
+    {
+      "Model": "RandomForest",
+      "AUC": 0.9841,
+      "F1": 0.7782,
+      "Precision": 0.693,
+      "Recall": 0.8873,
+      "Accuracy": 0.9475,
+      "cv_auc": 0.9847
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+# Byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.log
+
+# Virtual Environments
+venv/
+env/
+.venv/
+
+# Environment Variables (Keep secrets safe!)
+.env
+
+# Tracking & MLflow
+mlruns/
+.DS_Store
+Thumbs.db
+
+# React / Node
+frontend/node_modules/
+frontend/.vite/
