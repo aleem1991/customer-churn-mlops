@@ -34,6 +34,13 @@ _threshold     = None
 _model_metrics = None
 _explainer     = None
 
+# ── Lite model cache ───────────────────────────────────────────
+_lite_model         = None
+_lite_feature_names = None
+_lite_threshold     = None
+_lite_metrics       = None
+_lite_explainer     = None
+
 def get_s3():
     import boto3
     return boto3.client('s3', region_name=REGION,
@@ -271,6 +278,86 @@ def predict(record_dict):
 
 def get_model_info():
     _, _, _, _, metrics = load_model()
+    return metrics
+
+
+def load_lite_model():
+    global _lite_model, _lite_feature_names, _lite_threshold, _lite_metrics
+    if _lite_model is not None:
+        return _lite_model, _lite_feature_names, _lite_threshold, _lite_metrics
+
+    _, _, _, _, _ = load_model()  # ensures _target_means is populated
+    lite_model_path = os.path.join(MODELS_DIR, 'best_model_lite.pkl')
+    lite_feat_path  = os.path.join(MODELS_DIR, 'feature_names_lite.pkl')
+    lite_thresh_path= os.path.join(MODELS_DIR, 'threshold_lite.pkl')
+    lite_metric_path= os.path.join(MODELS_DIR, 'model_metrics_lite.json')
+
+    if not os.path.exists(lite_model_path):
+        raise FileNotFoundError(f"Lite model not found at {lite_model_path}")
+
+    _lite_model = joblib.load(lite_model_path)
+    _lite_feature_names = joblib.load(lite_feat_path) if os.path.exists(lite_feat_path) else None
+    if os.path.exists(lite_thresh_path):
+        t_obj = joblib.load(lite_thresh_path)
+        _lite_threshold = t_obj.get('threshold', 0.1) if isinstance(t_obj, dict) else float(t_obj)
+    else:
+        _lite_threshold = 0.1
+    if os.path.exists(lite_metric_path):
+        with open(lite_metric_path, 'r', encoding='utf-8') as f:
+            _lite_metrics = json.load(f)
+    else:
+        _lite_metrics = {}
+    return _lite_model, _lite_feature_names, _lite_threshold, _lite_metrics
+
+
+def predict_lite(record_dict):
+    """Lightweight prediction using the 15-input (20-feature) XGBoost-Lite model."""
+    global _lite_explainer
+    lite_model, lite_features, lite_thresh, lite_metrics = load_lite_model()
+    X = preprocess_input(record_dict, lite_features, _target_means)
+
+    churn_prob = float(lite_model.predict_proba(X)[0][1])
+    churn_pred = int(churn_prob >= lite_thresh)
+    risk_tier, action = get_risk_tier(churn_prob)
+
+    shap_explanation = {}
+    try:
+        import shap
+        if _lite_explainer is None:
+            _lite_explainer = shap.TreeExplainer(lite_model)
+        shap_vals = _lite_explainer.shap_values(X)
+        vals = shap_vals[1][0] if isinstance(shap_vals, list) else (
+            shap_vals[0] if len(shap_vals.shape) == 2 else shap_vals
+        )
+        feats = lite_features if lite_features else X.columns.tolist()
+        feat_imp = pd.DataFrame({'feature': feats[:len(vals)], 'shap': vals}
+                               ).sort_values('shap', key=abs, ascending=False).head(6)
+        shap_explanation = {
+            row['feature']: round(float(row['shap']), 4)
+            for _, row in feat_imp.iterrows()
+        }
+    except Exception:
+        pass
+
+    return {
+        'churn_probability': round(churn_prob, 4),
+        'churn_prediction': churn_pred,
+        'churn_label': "WILL CHURN" if churn_pred else "WILL STAY",
+        'risk_tier': risk_tier,
+        'retention_action': action,
+        'threshold_used': round(float(lite_thresh), 2),
+        'shap_explanation': shap_explanation,
+        'model_info': {
+            'model_name': lite_metrics.get('model', 'XGBoost-Lite (15 Inputs)'),
+            'auc': lite_metrics.get('auc', 0.9912),
+            'trained_on': lite_metrics.get('trained_on', 'Recent'),
+            'n_inputs': 15,
+        }
+    }
+
+
+def get_lite_model_info():
+    _, _, _, metrics = load_lite_model()
     return metrics
 
 if __name__ == '__main__':

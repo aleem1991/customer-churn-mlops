@@ -207,6 +207,62 @@ def train_models(X_train, X_test, y_train, y_test):
 
     return results, models
 
+LITE_FEATURES = [
+    'contract_type', 'tenure_months', 'monthly_charges', 'bill_increase_3m',
+    'days_to_renewal', 'num_complaints', 'complaint_resolution', 'csat_score',
+    'payment_delays', 'engagement_index', 'discount_expiry_days', 'usage_trend_3m',
+    'competitor_offer', 'refund_requested', 'last_complaint_days',
+    # Engineered features derived directly from the 15 inputs above:
+    'revenue_at_risk', 'complaint_bill_risk', 'churn_window_flag',
+    'complaint_intensity', 'service_dissatisfaction'
+]
+
+
+def train_lite_model(X_train, X_test, y_train, y_test):
+    """Train a lightweight XGBoost model using only the top 15 user inputs (+5 derived)."""
+    if not XGB_AVAILABLE:
+        return None, None
+
+    cols = [c for c in LITE_FEATURES if c in X_train.columns]
+    scale_pos_weight = float((y_train == 0).sum() / max((y_train == 1).sum(), 1))
+
+    print(f"\nTraining Lite XGBoost ({len(cols)} features from 15 inputs)...")
+    lite_xgb = XGBClassifier(
+        n_estimators=300, max_depth=6, learning_rate=0.08,
+        subsample=0.8, colsample_bytree=0.8, min_child_weight=3,
+        scale_pos_weight=scale_pos_weight,
+        random_state=42, verbosity=0, tree_method='hist'
+    )
+    lite_xgb.fit(X_train[cols], y_train)
+    prob = lite_xgb.predict_proba(X_test[cols])[:, 1]
+    pred = lite_xgb.predict(X_test[cols])
+    metrics = evaluate_model("XGBoost-Lite", y_test, pred, prob)
+    cv_auc, _ = cv_evaluate(lite_xgb, X_train[cols], y_train, cv=3)
+
+    best_t, best_cost = find_optimal_threshold(y_test, prob)
+    print(f"Lite Optimal Threshold: {best_t:.2f} (Business Cost: ₹{best_cost:,.0f})")
+
+    save_artifact(lite_xgb, 'best_model_lite.pkl')
+    save_artifact(cols, 'feature_names_lite.pkl')
+    save_artifact({'threshold': best_t, 'threshold_f1': best_t}, 'threshold_lite.pkl')
+
+    lite_metrics = {
+        'model': 'XGBoost-Lite (15 Inputs)',
+        'auc': float(metrics['AUC']),
+        'cv_auc': round(float(cv_auc), 4),
+        'f1': float(metrics['F1']),
+        'precision': float(metrics['Precision']),
+        'recall': float(metrics['Recall']),
+        'accuracy': float(metrics['Accuracy']),
+        'threshold': float(best_t),
+        'n_inputs': 15,
+        'n_features': len(cols),
+        'trained_on': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
+    }
+    save_artifact(lite_metrics, 'model_metrics_lite.json', is_json=True)
+    return lite_xgb, lite_metrics
+
+
 def main():
     print("=" * 55)
     print("CUSTOMER CHURN — MODEL TRAINING PIPELINE")
@@ -263,6 +319,9 @@ def main():
         'all_models': results
     }
     save_artifact(metrics, 'model_metrics.json', is_json=True)
+
+    # Also train and save the Lite (15-input) model
+    train_lite_model(X_train, X_test, y_train, y_test)
 
     print(f"\nAll models trained and champion artifacts saved successfully!")
     return best_model, metrics

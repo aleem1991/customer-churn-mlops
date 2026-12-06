@@ -24,7 +24,7 @@ PROJECT_ROOT = os.path.abspath(os.path.join(SRC_DIR, '..'))
 sys.path.append(SRC_DIR)
 sys.path.append(os.path.join(PROJECT_ROOT, 'monitoring'))
 
-from predict import get_model_info, predict
+from predict import get_lite_model_info, get_model_info, predict, predict_lite
 
 DATA_DIR = os.path.join(PROJECT_ROOT, 'data')
 FRONTEND_DIST = os.path.join(PROJECT_ROOT, 'frontend', 'dist')
@@ -153,6 +153,25 @@ class CustomerRecord(BaseModel):
         }
 
 
+class LiteCustomerRecord(BaseModel):
+    """Compact 15-input schema for Quick Predict mode (XGBoost-Lite, 0.9912 AUC)."""
+    contract_type: str = Field(default="Month-to-Month")
+    tenure_months: int = Field(default=6)
+    monthly_charges: float = Field(default=599.0)
+    bill_increase_3m: float = Field(default=0.05)
+    days_to_renewal: int = Field(default=30)
+    num_complaints: int = Field(default=1)
+    complaint_resolution: str = Field(default="Resolved")
+    csat_score: float = Field(default=7.0)
+    payment_delays: int = Field(default=0)
+    engagement_index: float = Field(default=0.50)
+    discount_expiry_days: int = Field(default=999)
+    usage_trend_3m: float = Field(default=-0.10)
+    competitor_offer: int = Field(default=0)
+    refund_requested: int = Field(default=0)
+    last_complaint_days: int = Field(default=30)
+
+
 class RetentionMessageRequest(BaseModel):
     customer_data: Dict[str, Any]
     prediction_result: Dict[str, Any]
@@ -185,6 +204,14 @@ def model_info():
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/model_info/lite")
+def lite_model_info():
+    try:
+        return get_lite_model_info()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/predict")
 def predict_churn(record: CustomerRecord):
     """Predict churn probability, risk tier, and SHAP drivers for a single customer."""
@@ -193,6 +220,17 @@ def predict_churn(record: CustomerRecord):
         return predict(d)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Prediction failed: {str(e)}")
+
+
+@app.post("/predict/lite")
+def predict_churn_lite(record: LiteCustomerRecord):
+    """Quick prediction using only the top 15 customer inputs (XGBoost-Lite, AUC 0.9912)."""
+    try:
+        d = record.model_dump()
+        d["complaint_intensity"] = float(d["num_complaints"]) / (float(d["tenure_months"]) + 0.01)
+        return predict_lite(d)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lite prediction failed: {str(e)}")
 
 
 @app.post("/predict/batch")

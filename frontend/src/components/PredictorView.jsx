@@ -66,6 +66,7 @@ const DEFAULT_FORM = {
   disputed_bills: 0,
   engagement_index: 0.5,
   feature_adoption_rate: 0.4,
+  last_complaint_days: 30,
 }
 
 const PRESETS = {
@@ -96,6 +97,7 @@ const PRESETS = {
     disputed_bills: 2,
     engagement_index: 0.18,
     feature_adoption_rate: 0.12,
+    last_complaint_days: 2,
   },
   high: {
     ...DEFAULT_FORM,
@@ -119,6 +121,7 @@ const PRESETS = {
     discount_expiry_days: 12,
     engagement_index: 0.32,
     feature_adoption_rate: 0.25,
+    last_complaint_days: 10,
   },
   medium: {
     ...DEFAULT_FORM,
@@ -140,6 +143,7 @@ const PRESETS = {
     payment_delays: 1,
     engagement_index: 0.52,
     feature_adoption_rate: 0.45,
+    last_complaint_days: 25,
   },
   low: {
     ...DEFAULT_FORM,
@@ -151,6 +155,7 @@ const PRESETS = {
     num_products: 4,
     bill_increase_3m: 0,
     days_to_renewal: 240,
+    last_complaint_days: 90,
     avg_data_usage_gb: 25.0,
     last_30d_data_gb: 26.5,
     days_since_last_login: 1,
@@ -299,9 +304,14 @@ const FIELD_HELP = {
     text: 'Share of available product features actively used (0.0 to 1.0).',
     impact: 'Combined with engagement_index to form digital_engagement; higher adoption retains users.',
   },
+  last_complaint_days: {
+    text: 'Days elapsed since the customer’s most recent complaint (999 if none).',
+    impact: 'Recent complaints (<15 days) combined with unresolved tickets sharply raise churn urgency.',
+  },
 }
 
 export default function PredictorView({ openaiKey }) {
+  const [predictMode, setPredictMode] = useState('full')
   const [form, setForm] = useState(PRESETS.high)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -335,22 +345,31 @@ export default function PredictorView({ openaiKey }) {
     }
   }, [form])
 
-  const buildPayload = (f) => ({
+  const buildPayload = (f, mode = predictMode) => ({
     ...f,
     bill_increase_3m: Number(f.bill_increase_3m) / 100,
     usage_trend_3m: Number(f.usage_trend_3m) / 100,
     total_charges: Number(f.monthly_charges) * Number(f.tenure_months),
-    discount_expiry_days: f.discount_used ? Number(f.discount_expiry_days) : 999,
+    discount_expiry_days:
+      mode === 'lite'
+        ? Number(f.discount_expiry_days)
+        : f.discount_used
+        ? Number(f.discount_expiry_days)
+        : 999,
   })
 
-  const handlePredict = async (overrideForm = null) => {
+  const handlePredict = async (overrideForm = null, overrideMode = null) => {
     const activeForm = overrideForm || form
+    const activeMode = overrideMode || predictMode
     setLoading(true)
     setError(null)
     setRetentionMsg(null)
     try {
-      const payload = buildPayload(activeForm)
-      const pred = await api.predictSingle(payload)
+      const payload = buildPayload(activeForm, activeMode)
+      const pred =
+        activeMode === 'lite'
+          ? await api.predictLite(payload)
+          : await api.predictSingle(payload)
       setResult(pred)
       setMsgLoading(true)
       try {
@@ -462,8 +481,66 @@ export default function PredictorView({ openaiKey }) {
     )
   }
 
+  const handleModeSwitch = (nextMode) => {
+    if (nextMode === predictMode) return
+    setPredictMode(nextMode)
+    setResult(null)
+    setRetentionMsg(null)
+    setError(null)
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Prediction Mode Toggle Bar */}
+      <div className="card mode-toggle-bar" style={{ padding: '14px 18px' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#0f172a' }}>
+              Prediction Input Mode
+            </span>
+            <span
+              className="badge"
+              style={{
+                background: predictMode === 'lite' ? '#eff6ff' : '#f1f5f9',
+                color: predictMode === 'lite' ? '#1d4ed8' : '#334155',
+              }}
+            >
+              {predictMode === 'lite' ? 'Quick Predict • 15 Inputs • 0.991 AUC' : 'Full Predict • 35+ Inputs • 0.994 AUC'}
+            </span>
+          </div>
+          <p style={{ fontSize: '0.78rem', color: '#64748b', marginTop: '3px' }}>
+            {predictMode === 'lite'
+              ? 'Streamlined 15-input form powered by XGBoost-Lite — fast data entry with nearly identical accuracy.'
+              : 'Complete 35+ input enterprise form powered by the full 55-feature XGBoost model.'}
+          </p>
+        </div>
+
+        <div className="mode-toggle" role="tablist" aria-label="Prediction Input Mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={predictMode === 'lite'}
+            className={`mode-btn ${predictMode === 'lite' ? 'active' : ''}`}
+            onClick={() => handleModeSwitch('lite')}
+          >
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
+            <span>Quick Predict (15 Features)</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={predictMode === 'full'}
+            className={`mode-btn ${predictMode === 'full' ? 'active' : ''}`}
+            onClick={() => handleModeSwitch('full')}
+          >
+            <Sparkles size={15} />
+            <span>Full Predict (All Features)</span>
+          </button>
+        </div>
+      </div>
+
       {/* Quick Presets Bar */}
       <div className="card" style={{ padding: '14px 18px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
@@ -563,8 +640,199 @@ export default function PredictorView({ openaiKey }) {
         )}
       </div>
 
-      {/* 3-Column Input Form */}
-      <div className="grid-3">
+      {/* Input Form: Quick Predict (15 inputs) OR Full Predict (3-column 35+ inputs) */}
+      {predictMode === 'lite' ? (
+        <div className="grid-2">
+          {/* Quick Card 1: Contract, Billing & Renewal */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title">
+                <CreditCard size={18} color="#2563eb" /> Contract, Billing & Renewal (7)
+              </div>
+              <span className="badge" style={{ background: '#eff6ff', color: '#1d4ed8' }}>
+                Core Drivers
+              </span>
+            </div>
+            <div className="field-group">
+              <div className="field">
+                {renderLabel('Contract Type', 'contract_type', null, 'left')}
+                <select value={form.contract_type} onChange={(e) => setField('contract_type', e.target.value)}>
+                  <option value="Month-to-Month">Month-to-Month</option>
+                  <option value="One Year">One Year</option>
+                  <option value="Two Year">Two Year</option>
+                </select>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Tenure (Months)', 'tenure_months', `${form.tenure_months}m`, 'left')}
+                  <input
+                    type="number"
+                    min="1"
+                    max="72"
+                    value={form.tenure_months}
+                    onChange={(e) => setField('tenure_months', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('Monthly Charges (₹)', 'monthly_charges', `₹${form.monthly_charges}`)}
+                  <input
+                    type="number"
+                    min="99"
+                    max="5000"
+                    step="10"
+                    value={form.monthly_charges}
+                    onChange={(e) => setField('monthly_charges', Number(e.target.value))}
+                  />
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('3M Bill Increase (%)', 'bill_increase_3m', `${form.bill_increase_3m}%`, 'left')}
+                  <input
+                    type="number"
+                    min="-30"
+                    max="100"
+                    step="1"
+                    value={form.bill_increase_3m}
+                    onChange={(e) => setField('bill_increase_3m', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('Days to Renewal', 'days_to_renewal', `${form.days_to_renewal}d`)}
+                  <input
+                    type="number"
+                    min="0"
+                    max="365"
+                    value={form.days_to_renewal}
+                    onChange={(e) => setField('days_to_renewal', Number(e.target.value))}
+                  />
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Discount Expiry (Days)', 'discount_expiry_days', form.discount_expiry_days >= 999 ? 'None' : `${form.discount_expiry_days}d`, 'left')}
+                  <input
+                    type="number"
+                    min="1"
+                    max="999"
+                    value={form.discount_expiry_days}
+                    onChange={(e) => setField('discount_expiry_days', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('Payment Delays', 'payment_delays', `${form.payment_delays}`)}
+                  <input
+                    type="number"
+                    min="0"
+                    max="12"
+                    value={form.payment_delays}
+                    onChange={(e) => setField('payment_delays', Number(e.target.value))}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Card 2: Complaints, Engagement & Exit Signals */}
+          <div className="card">
+            <div className="card-header">
+              <div className="card-title">
+                <AlertTriangle size={18} color="#d97706" /> Complaints, Engagement & Risk (8)
+              </div>
+              <span className="badge" style={{ background: '#fef3c7', color: '#92400e' }}>
+                High Signal
+              </span>
+            </div>
+            <div className="field-group">
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Complaint Count', 'num_complaints', `${form.num_complaints}`, 'left')}
+                  <input
+                    type="number"
+                    min="0"
+                    max="20"
+                    value={form.num_complaints}
+                    onChange={(e) => setField('num_complaints', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('Complaint Status', 'complaint_resolution')}
+                  <select value={form.complaint_resolution} onChange={(e) => setField('complaint_resolution', e.target.value)}>
+                    <option value="No Complaints">No Complaints</option>
+                    <option value="Resolved">Resolved</option>
+                    <option value="Pending">Pending</option>
+                    <option value="Escalated">Escalated</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Last Complaint (Days Ago)', 'last_complaint_days', form.last_complaint_days >= 999 ? 'None' : `${form.last_complaint_days}d`, 'left')}
+                  <input
+                    type="number"
+                    min="0"
+                    max="999"
+                    value={form.last_complaint_days}
+                    onChange={(e) => setField('last_complaint_days', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('CSAT Score (1–10)', 'csat_score', `${form.csat_score}/10`)}
+                  <input
+                    type="number"
+                    min="1"
+                    max="10"
+                    step="0.5"
+                    value={form.csat_score}
+                    onChange={(e) => setField('csat_score', Number(e.target.value))}
+                  />
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Engagement Index (0–1)', 'engagement_index', `${form.engagement_index}`, 'left')}
+                  <input
+                    type="number"
+                    min="0"
+                    max="1"
+                    step="0.05"
+                    value={form.engagement_index}
+                    onChange={(e) => setField('engagement_index', Number(e.target.value))}
+                  />
+                </div>
+                <div className="field">
+                  {renderLabel('3M Usage Trend (%)', 'usage_trend_3m', `${form.usage_trend_3m}%`)}
+                  <input
+                    type="number"
+                    min="-100"
+                    max="100"
+                    step="5"
+                    value={form.usage_trend_3m}
+                    onChange={(e) => setField('usage_trend_3m', Number(e.target.value))}
+                  />
+                </div>
+              </div>
+              <div className="grid-2" style={{ gap: '12px' }}>
+                <div className="field">
+                  {renderLabel('Competitor Offer', 'competitor_offer', null, 'left')}
+                  <select value={form.competitor_offer} onChange={(e) => setField('competitor_offer', Number(e.target.value))}>
+                    <option value={0}>No</option>
+                    <option value={1}>Yes (Active Pull)</option>
+                  </select>
+                </div>
+                <div className="field">
+                  {renderLabel('Refund Requested', 'refund_requested')}
+                  <select value={form.refund_requested} onChange={(e) => setField('refund_requested', Number(e.target.value))}>
+                    <option value={0}>No</option>
+                    <option value={1}>Yes</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="grid-3">
         {/* Card 1: Account & Contract */}
         <div className="card">
           <div className="card-header">
@@ -860,6 +1128,7 @@ export default function PredictorView({ openaiKey }) {
           </div>
         </div>
       </div>
+      )}
 
       {/* Live Engineered Feature Preview + Predict Button */}
       <div className="card" style={{ padding: '16px 20px' }}>
@@ -897,7 +1166,11 @@ export default function PredictorView({ openaiKey }) {
           </div>
 
           <HoverTip
-            text="Runs the local XGBoost model on all 55 encoded features, computes SHAP explanations, and generates a tailored retention script."
+            text={
+              predictMode === 'lite'
+                ? 'Runs the lightweight XGBoost-Lite model on 15 inputs (20 features total), computes SHAP explanations, and generates a tailored retention script.'
+                : 'Runs the local XGBoost model on all 55 encoded features, computes SHAP explanations, and generates a tailored retention script.'
+            }
             impact="Instant score + action playbook"
             align="right"
           >

@@ -18,8 +18,15 @@ async function request(path, options = {}) {
 export const api = {
   getHealth: () => request('/health'),
   getModelInfo: () => request('/model_info'),
+  getLiteModelInfo: () => request('/model_info/lite'),
   predictSingle: (payload) =>
     request('/predict', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    }),
+  predictLite: (payload) =>
+    request('/predict/lite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
